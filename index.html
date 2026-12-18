@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>D&D 5e Initiative Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Cinzel for subtle fantasy headers -->
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for RPG Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        fantasy: ['Cinzel', 'serif'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e2e',
+                            950: '#0a0f1a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Native app feel: prevent text selection on buttons and smooth scrolling */
+        body {
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+        /* Custom scrollbar for dark theme */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 3px;
+        }
+        .active-glow {
+            box-shadow: 0 0 15px -3px rgba(245, 158, 11, 0.35), inset 0 0 0 1px rgba(245, 158, 11, 0.6);
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 font-sans min-h-screen flex flex-col">
+
+    <!-- Top App Bar (Sticky Header) -->
+    <header class="sticky top-0 z-30 bg-zinc-900/95 backdrop-blur-md border-b border-zinc-800 px-4 py-3 shadow-md">
+        <div class="max-w-lg mx-auto flex items-center justify-between">
+            <div class="flex items-center space-x-2.5">
+                <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
+                    <i class="fa-solid fa-dragon text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-fantasy font-bold text-base sm:text-lg tracking-wide text-amber-100 leading-tight">Initiative Tracker</h1>
+                    <div class="flex items-center space-x-2 text-xs text-zinc-400">
+                        <span class="font-medium text-amber-400">Round <span id="round-counter">1</span></span>
+                        <span>•</span>
+                        <span id="combatant-count">0 Combatants</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Header Actions -->
+            <div class="flex items-center space-x-1.5">
+                <button onclick="sortCombatants(true)" title="Re-sort by Initiative" class="p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 text-zinc-300 transition">
+                    <i class="fa-solid fa-arrow-down-9-1 text-sm"></i>
+                </button>
+                <button onclick="openResetModal()" title="Reset Encounter" class="p-2.5 rounded-xl bg-zinc-800 hover:bg-rose-900/50 active:scale-95 text-rose-400 transition">
+                    <i class="fa-solid fa-rotate-right text-sm"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Scrollable Content Area -->
+    <main class="flex-1 w-full max-w-lg mx-auto px-3 py-4 pb-32 space-y-3" id="combatant-list">
+        <!-- Combatant cards will be rendered here dynamically -->
+    </main>
+
+    <!-- Floating Action Button (FAB) to Add Combatant -->
+    <button onclick="openCombatantModal()" class="fixed right-4 bottom-24 z-30 w-14 h-14 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-zinc-950 shadow-lg shadow-amber-500/25 flex items-center justify-center transition-transform">
+        <i class="fa-solid fa-plus text-2xl"></i>
+    </button>
+
+    <!-- Sticky Bottom Navigation / Turn Controller Bar (Android Style) -->
+    <footer class="fixed bottom-0 inset-x-0 z-30 bg-zinc-900/95 backdrop-blur-md border-t border-zinc-800 px-4 py-3 pb-safe">
+        <div class="max-w-lg mx-auto flex items-center justify-between gap-3">
+            <button onclick="prevTurn()" class="flex-1 py-3 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 text-zinc-200 font-semibold text-sm flex items-center justify-center gap-2 transition">
+                <i class="fa-solid fa-chevron-left"></i>
+                <span>Prev Turn</span>
+            </button>
+            
+            <button onclick="nextTurn()" class="flex-[1.5] py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-zinc-950 font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 transition">
+                <span>Next Turn</span>
+                <i class="fa-solid fa-chevron-right"></i>
+            </button>
+        </div>
+    </footer>
+
+    <!-- Add / Edit Combatant Modal -->
+    <div id="combatant-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4 transition-opacity">
+        <div class="w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl transform transition-transform">
+            <div class="flex items-center justify-between mb-4">
+                <h2 id="modal-title" class="font-fantasy text-lg font-bold text-amber-100">Add Combatant</h2>
+                <button onclick="closeCombatantModal()" class="p-2 text-zinc-400 hover:text-zinc-200 rounded-lg">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <form id="combatant-form" onsubmit="saveCombatant(event)" class="space-y-4">
+                <input type="hidden" id="edit-id">
+                
+                <!-- Name & Type -->
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="col-span-2">
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">Name</label>
+                        <input type="text" id="input-name" required placeholder="e.g., Goblin Archer" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-amber-500 transition">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">Type</label>
+                        <select id="input-type" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-2.5 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-amber-500 transition">
+                            <option value="Player">Player</option>
+                            <option value="Monster">Monster</option>
+                            <option value="NPC">NPC</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Initiative & AC -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">Initiative Roll</label>
+                        <div class="relative">
+                            <i class="fa-solid fa-dice-d20 absolute left-3 top-3 text-amber-500/70"></i>
+                            <input type="number" id="input-init" required placeholder="15" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl pl-9 pr-3 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-amber-500 transition">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">Armor Class (AC)</label>
+                        <div class="relative">
+                            <i class="fa-solid fa-shield-halved absolute left-3 top-3 text-sky-400/70"></i>
+                            <input type="number" id="input-ac" required placeholder="14" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl pl-9 pr-3 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-amber-500 transition">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Current HP & Max HP -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">Current HP</label>
+                        <input type="number" id="input-hp" required placeholder="24" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500 transition">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">Max HP</label>
+                        <input type="number" id="input-max-hp" required placeholder="24" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500 transition">
+                    </div>
+                </div>
+
+                <!-- Modal Buttons -->
+                <div class="flex items-center gap-3 pt-2">
+                    <button type="button" onclick="closeCombatantModal()" class="flex-1 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-sm transition">Cancel</button>
+                    <button type="submit" class="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm transition">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Conditions Modal -->
+    <div id="conditions-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
+        <div class="w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <h2 class="font-fantasy text-lg font-bold text-amber-100">Conditions</h2>
+                    <p id="condition-target-name" class="text-xs text-zinc-400">Combatant</p>
+                </div>
+                <button onclick="closeConditionsModal()" class="p-2 text-zinc-400 hover:text-zinc-200 rounded-lg">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div id="conditions-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 my-4">
+                <!-- Condition toggles generated dynamically -->
+            </div>
+            <button onclick="closeConditionsModal()" class="w-full py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-semibold text-sm transition">Done</button>
+        </div>
+    </div>
+
+    <!-- Custom Reset Confirmation Modal (No native confirm()) -->
+    <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="w-full max-w-sm bg-zinc-900 border border-zinc-800 rounded-2xl p-5 shadow-2xl text-center">
+            <div class="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-3">
+                <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+            </div>
+            <h3 class="font-fantasy text-lg font-bold text-zinc-100 mb-1">Reset Encounter?</h3>
+            <p class="text-xs text-zinc-400 mb-5">Choose whether to reset the round & turn tracker or clear all combatants.</p>
+            <div class="flex flex-col gap-2">
+                <button onclick="resetRoundOnly()" class="w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-semibold text-sm transition">Reset to Round 1 (Keep Roster)</button>
+                <button onclick="clearAllCombatants()" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm transition">Clear All Combatants</button>
+                <button onclick="closeResetModal()" class="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-sm transition mt-1">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Application Logic -->
+    <script>
+        // --- State Management ---
+        const STORAGE_KEY = 'dnd5e_initiative_tracker_data';
+        
+        const ALL_CONDITIONS = [
+            { id: 'Concentrating', icon: 'fa-brain', color: 'bg-sky-500/20 text-sky-300 border-sky-500/40' },
+            { id: 'Stunned', icon: 'fa-bolt', color: 'bg-amber-500/20 text-amber-300 border-amber-500/40' },
+            { id: 'Poisoned', icon: 'fa-skull-crossbones', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' },
+            { id: 'Prone', icon: 'fa-person-falling', color: 'bg-orange-500/20 text-orange-300 border-orange-500/40' },
+            { id: 'Blinded', icon: 'fa-eye-slash', color: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/40' },
+            { id: 'Charmed', icon: 'fa-heart', color: 'bg-pink-500/20 text-pink-300 border-pink-500/40' },
+            { id: 'Frightened', icon: 'fa-ghost', color: 'bg-purple-500/20 text-purple-300 border-purple-500/40' },
+            { id: 'Paralyzed', icon: 'fa-lock', color: 'bg-rose-500/20 text-rose-300 border-rose-500/40' },
+            { id: 'Unconscious', icon: 'fa-bed', color: 'bg-red-900/40 text-red-300 border-red-500/50' },
+        ];
+
+        let state = {
+            combatants: [],
+            activeIndex: 0,
+            round: 1
+        };
+
+        let activeConditionCombatantId = null;
+
+        // Default sample data for first-time users
+        const DEFAULT_COMBATANTS = [
+            { id: 'c1', name: 'Theron (Paladin)', type: 'Player', init: 18, hp: 38, maxHp: 38, ac: 18, conditions: ['Concentrating'] },
+            { id: 'c2', name: 'Bugbear Chief', type: 'Monster', init: 14, hp: 45, maxHp: 65, ac: 17, conditions: ['Poisoned'] },
+            { id: 'c3', name: 'Lyra (Wizard)', type: 'Player', init: 12, hp: 22, maxHp: 22, ac: 12, conditions: [] },
+            { id: 'c4', name: 'Goblin Archer', type: 'Monster', init: 9, hp: 7, maxHp: 7, ac: 13, conditions: ['Prone'] }
+        ];
+
+        // --- Initialization ---
+        function loadState() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    state = JSON.parse(saved);
+                } else {
+                    state.combatants = [...DEFAULT_COMBATANTS];
+                    saveState();
+                }
+            } catch (e) {
+                console.error("Failed to load state from localStorage", e);
+                state.combatants = [...DEFAULT_COMBATANTS];
+            }
+            render();
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                console.error("Failed to save state to localStorage", e);
+            }
+        }
+
+        // --- Rendering ---
+        function render() {
+            const listEl = document.getElementById('combatant-list');
+            const roundEl = document.getElementById('round-counter');
+            const countEl = document.getElementById('combatant-count');
+
+            roundEl.textContent = state.round;
+            countEl.textContent = `${state.combatants.length} Combatant${state.combatants.length === 1 ? '' : 's'}`;
+
+            if (state.combatants.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-16 px-4 bg-zinc-900/50 border border-dashed border-zinc-800 rounded-2xl">
+                        <i class="fa-solid fa-dice-d20 text-4xl text-zinc-700 mb-3"></i>
+                        <h3 class="text-zinc-300 font-semibold mb-1">No Combatants Yet</h3>
+                        <p class="text-xs text-zinc-500">Tap the + button below to add players, monsters, or NPCs to the encounter.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Ensure activeIndex is within bounds
+            if (state.activeIndex >= state.combatants.length) {
+                state.activeIndex = 0;
+            }
+
+            listEl.innerHTML = state.combatants.map((c, index) => {
+                const isActive = index === state.activeIndex;
+                const hpPercent = Math.max(0, Math.min(100, (c.hp / Math.max(1, c.maxHp)) * 100));
+                const isDead = c.hp <= 0;
+
+                // HP Bar Color
+                let hpColor = 'bg-emerald-500';
+                if (hpPercent <= 25) hpColor = 'bg-rose-500';
+                else if (hpPercent <= 50) hpColor = 'bg-amber-500';
+
+                // Type Badge Style
+                let typeBadge = 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+                let typeIcon = 'fa-user-shield';
+                if (c.type === 'Monster') {
+                    typeBadge = 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+                    typeIcon = 'fa-skull';
+                } else if (c.type === 'NPC') {
+                    typeBadge = 'bg-sky-500/15 text-sky-400 border-sky-500/30';
+                    typeIcon = 'fa-user';
+                }
+
+                // Render Active Conditions
+                const conditionsHtml = (c.conditions || []).map(condName => {
+                    const condDef = ALL_CONDITIONS.find(x => x.id === condName) || { icon: 'fa-tag', color: 'bg-zinc-700 text-zinc-200 border-zinc-600' };
+                    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border ${condDef.color}">
+                        <i class="fa-solid ${condDef.icon} text-[9px]"></i>${condName}
+                    </span>`;
+                }).join('');
+
+                return `
+                <article id="combatant-${c.id}" class="relative rounded-2xl p-3.5 transition-all duration-200 ${
+                    isActive 
+                        ? 'bg-zinc-900 border-amber-500/60 active-glow' 
+                        : 'bg-zinc-900/70 border border-zinc-800/80'
+                } ${isDead ? 'opacity-65' : ''}">
+                    
+                    ${isActive ? `<div class="absolute -top-2.5 left-4 px-2 py-0.5 bg-amber-500 text-zinc-950 text-[10px] font-bold uppercase tracking-wider rounded-full shadow">Active Turn</div>` : ''}
+
+                    <!-- Top Row: Initiative, Name/Type, AC, Actions -->
+                    <div class="flex items-start justify-between gap-2.5">
+                        <!-- Initiative Badge -->
+                        <div class="flex flex-col items-center justify-center w-12 h-12 rounded-xl bg-zinc-950 border ${isActive ? 'border-amber-500/60 text-amber-400' : 'border-zinc-800 text-zinc-300'} shrink-0">
+                            <span class="text-[9px] uppercase font-semibold text-zinc-500 leading-none mb-0.5">Init</span>
+                            <span class="text-lg font-bold leading-none">${c.init}</span>
+                        </div>
+
+                        <!-- Name & Type -->
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <h3 class="font-bold text-base truncate ${isDead ? 'line-through text-zinc-400' : 'text-zinc-100'}">${escapeHtml(c.name)}</h3>
+                            </div>
+                            <div class="flex items-center gap-2 mt-1">
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${typeBadge}">
+                                    <i class="fa-solid ${typeIcon}"></i> ${c.type}
+                                </span>
+                                <span class="inline-flex items-center gap-1 text-xs font-semibold text-sky-400">
+                                    <i class="fa-solid fa-shield-halved text-[11px]"></i> AC ${c.ac}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Edit & Delete Buttons -->
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button onclick="openConditionsModal('${c.id}')" title="Toggle Conditions" class="p-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 text-xs transition">
+                                <i class="fa-solid fa-wand-sparkles"></i>
+                            </button>
+                            <button onclick="openEditModal('${c.id}')" title="Edit Combatant" class="p-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 text-xs transition">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+                            <button onclick="deleteCombatant('${c.id}')" title="Delete" class="p-2 rounded-lg bg-zinc-800/80 hover:bg-rose-900/60 text-rose-400 text-xs transition">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Condition Tags Row -->
+                    ${conditionsHtml ? `<div class="flex flex-wrap gap-1.5 mt-2.5">${conditionsHtml}</div>` : ''}
+
+                    <!-- HP Bar & Quick Modifiers -->
+                    <div class="mt-3 pt-3 border-t border-zinc-800/80">
+                        <div class="flex items-center justify-between text-xs mb-1.5">
+                            <span class="font-medium text-zinc-400 flex items-center gap-1.5">
+                                <i class="fa-solid fa-heart text-rose-500"></i> HP
+                            </span>
+                            <span class="font-bold ${isDead ? 'text-rose-400' : 'text-zinc-100'}">
+                                ${c.hp} <span class="text-zinc-500 font-normal">/ ${c.maxHp}</span>
+                            </span>
+                        </div>
+                        
+                        <!-- Progress Bar -->
+                        <div class="w-full h-2 bg-zinc-950 rounded-full overflow-hidden mb-2.5">
+                            <div class="h-full ${hpColor} transition-all duration-300" style="width: ${hpPercent}%"></div>
+                        </div>
+
+                        <!-- Quick HP Modifier Buttons -->
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="modifyHp('${c.id}', -5)" class="flex-1 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 active:scale-95 text-rose-300 border border-rose-500/30 font-semibold text-xs transition">-5</button>
+                            <button onclick="modifyHp('${c.id}', -1)" class="flex-1 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 active:scale-95 text-rose-300 border border-rose-500/30 font-semibold text-xs transition">-1</button>
+                            <button onclick="modifyHp('${c.id}', 1)" class="flex-1 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 text-emerald-300 border border-emerald-500/30 font-semibold text-xs transition">+1</button>
+                            <button onclick="modifyHp('${c.id}', 5)" class="flex-1 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95 text-emerald-300 border border-emerald-500/30 font-semibold text-xs transition">+5</button>
+                            <input type="number" placeholder="±" onkeydown="if(event.key==='Enter'){applyCustomHp('${c.id}', this)}" class="w-12 py-1.5 px-1.5 rounded-lg bg-zinc-950 border border-zinc-700 text-center text-xs text-zinc-100 focus:outline-none focus:border-amber-500">
+                        </div>
+                    </div>
+                </article>
+                `;
+            }).join('');
+        }
+
+        // --- Core Mechanics ---
+        function sortCombatants(keepActiveId = true) {
+            const activeId = state.combatants[state.activeIndex]?.id;
+            state.combatants.sort((a, b) => b.init - a.init);
+            if (keepActiveId && activeId) {
+                const newIdx = state.combatants.findIndex(c => c.id === activeId);
+                state.activeIndex = newIdx !== -1 ? newIdx : 0;
+            }
+            saveState();
+            render();
+        }
+
+        function nextTurn() {
+            if (state.combatants.length === 0) return;
+            state.activeIndex++;
+            if (state.activeIndex >= state.combatants.length) {
+                state.activeIndex = 0;
+                state.round++;
+            }
+            saveState();
+            render();
+            scrollToActive();
+        }
+
+        function prevTurn() {
+            if (state.combatants.length === 0) return;
+            state.activeIndex--;
+            if (state.activeIndex < 0) {
+                state.activeIndex = state.combatants.length - 1;
+                if (state.round > 1) state.round--;
+            }
+            saveState();
+            render();
+            scrollToActive();
+        }
+
+        function scrollToActive() {
+            const active = state.combatants[state.activeIndex];
+            if (!active) return;
+            const el = document.getElementById(`combatant-${active.id}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        function modifyHp(id, delta) {
+            const c = state.combatants.find(x => x.id === id);
+            if (!c) return;
+            c.hp = Math.max(0, Math.min(c.maxHp, c.hp + delta));
+            saveState();
+            render();
+        }
+
+        function applyCustomHp(id, inputEl) {
+            const val = parseInt(inputEl.value, 10);
+            if (!isNaN(val)) {
+                modifyHp(id, val);
+            }
+            inputEl.value = '';
+        }
+
+        function deleteCombatant(id) {
+            const idx = state.combatants.findIndex(c => c.id === id);
+            if (idx === -1) return;
+            state.combatants.splice(idx, 1);
+            if (idx < state.activeIndex) {
+                state.activeIndex--;
+            } else if (state.activeIndex >= state.combatants.length) {
+                state.activeIndex = 0;
+            }
+            saveState();
+            render();
+        }
+
+        // --- Add / Edit Modal ---
+        function openCombatantModal() {
+            document.getElementById('modal-title').textContent = 'Add Combatant';
+            document.getElementById('edit-id').value = '';
+            document.getElementById('combatant-form').reset();
+            const modal = document.getElementById('combatant-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function openEditModal(id) {
+            const c = state.combatants.find(x => x.id === id);
+            if (!c) return;
+            document.getElementById('modal-title').textContent = 'Edit Combatant';
+            document.getElementById('edit-id').value = c.id;
+            document.getElementById('input-name').value = c.name;
+            document.getElementById('input-type').value = c.type;
+            document.getElementById('input-init').value = c.init;
+            document.getElementById('input-ac').value = c.ac;
+            document.getElementById('input-hp').value = c.hp;
+            document.getElementById('input-max-hp').value = c.maxHp;
+
+            const modal = document.getElementById('combatant-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeCombatantModal() {
+            const modal = document.getElementById('combatant-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveCombatant(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-id').value;
+            const name = document.getElementById('input-name').value.trim();
+            const type = document.getElementById('input-type').value;
+            const init = parseInt(document.getElementById('input-init').value, 10) || 0;
+            const ac = parseInt(document.getElementById('input-ac').value, 10) || 10;
+            const hp = parseInt(document.getElementById('input-hp').value, 10) || 0;
+            const maxHp = Math.max(1, parseInt(document.getElementById('input-max-hp').value, 10) || hp || 1);
+
+            if (id) {
+                const c = state.combatants.find(x => x.id === id);
+                if (c) {
+                    c.name = name;
+                    c.type = type;
+                    c.init = init;
+                    c.ac = ac;
+                    c.hp = Math.min(hp, maxHp);
+                    c.maxHp = maxHp;
+                }
+            } else {
+                const newCombatant = {
+                    id: 'c_' + Date.now(),
+                    name,
+                    type,
+                    init,
+                    ac,
+                    hp: Math.min(hp, maxHp),
+                    maxHp,
+                    conditions: []
+                };
+                state.combatants.push(newCombatant);
+            }
+
+            closeCombatantModal();
+            sortCombatants(true);
+        }
+
+        // --- Conditions Modal ---
+        function openConditionsModal(id) {
+            const c = state.combatants.find(x => x.id === id);
+            if (!c) return;
+            activeConditionCombatantId = id;
+            document.getElementById('condition-target-name').textContent = c.name;
+            renderConditionsGrid(c);
+
+            const modal = document.getElementById('conditions-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function renderConditionsGrid(combatant) {
+            const grid = document.getElementById('conditions-grid');
+            const current = combatant.conditions || [];
+
+            grid.innerHTML = ALL_CONDITIONS.map(cond => {
+                const isActive = current.includes(cond.id);
+                return `
+                <button onclick="toggleCondition('${cond.id}')" class="flex items-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition ${
+                    isActive 
+                        ? cond.color + ' ring-1 ring-amber-400/50' 
+                        : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:bg-zinc-800'
+                }">
+                    <i class="fa-solid ${cond.icon}"></i>
+                    <span class="truncate">${cond.id}</span>
+                </button>`;
+            }).join('');
+        }
+
+        function toggleCondition(condId) {
+            const c = state.combatants.find(x => x.id === activeConditionCombatantId);
+            if (!c) return;
+            if (!c.conditions) c.conditions = [];
+            const idx = c.conditions.indexOf(condId);
+            if (idx > -1) {
+                c.conditions.splice(idx, 1);
+            } else {
+                c.conditions.push(condId);
+            }
+            saveState();
+            renderConditionsGrid(c);
+            render();
+        }
+
+        function closeConditionsModal() {
+            const modal = document.getElementById('conditions-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            activeConditionCombatantId = null;
+        }
+
+        // --- Reset Modal ---
+        function openResetModal() {
+            const modal = document.getElementById('reset-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeResetModal() {
+            const modal = document.getElementById('reset-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function resetRoundOnly() {
+            state.round = 1;
+            state.activeIndex = 0;
+            saveState();
+            render();
+            closeResetModal();
+        }
+
+        function clearAllCombatants() {
+            state.combatants = [];
+            state.round = 1;
+            state.activeIndex = 0;
+            saveState();
+            render();
+            closeResetModal();
+        }
+
+        // Helper: Prevent XSS
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Boot up
+        window.addEventListener('DOMContentLoaded', loadState);
+    </script>
+</body>
+</html>
